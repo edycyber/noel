@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Christmas in the Hall of Mirrors – Merry Christmas, Princess</title>
+<style>
+:root{--bg:#1a0a10;--fg:#fff3dc;--ac:#e8b84a;--ac2:#fff1c4;--glass:rgba(42,12,22,.74)}
+*{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:Georgia,'Times New Roman',serif;overflow:hidden;touch-action:none;overscroll-behavior:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 0;display:flex;justify-content:space-between;pointer-events:none}
+#hud b{background:var(--glass);border:1px solid var(--ac);border-radius:14px;padding:7px 12px;font-size:14px;box-shadow:0 0 14px rgba(232,184,74,.6);align-self:flex-start;font-weight:normal;font-style:italic}
+#btns{display:flex;flex-direction:column;gap:10px}
+.rb{width:46px;height:46px;border-radius:50%;font-size:20px;background:var(--glass);color:var(--fg);border:1.5px solid var(--ac);box-shadow:0 0 12px rgba(232,184,74,.55);pointer-events:auto;cursor:pointer;padding:0}
+#toast{position:fixed;left:50%;top:calc(68px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--glass);border:1px solid var(--ac);padding:9px 16px;border-radius:14px;max-width:78vw;text-align:center;font-size:15px;opacity:0;transition:opacity .35s;pointer-events:none}
+#joy{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:116px;height:116px;border-radius:50%;background:var(--glass);border:2px solid var(--ac);box-shadow:0 0 18px rgba(232,184,74,.6),inset 0 0 18px rgba(232,184,74,.25);touch-action:none;display:flex;align-items:center;justify-content:center}
+#knob{width:48px;height:48px;border-radius:50%;background:radial-gradient(circle,#fff,var(--ac));box-shadow:0 0 14px var(--ac);pointer-events:none}
+#tip{position:fixed;right:14px;bottom:calc(26px + env(safe-area-inset-bottom,0px));font-size:12px;opacity:.8;text-align:right;max-width:46vw;pointer-events:none}
+#modal{position:fixed;inset:0;background:rgba(14,4,10,.82);display:none;align-items:center;justify-content:center;padding:20px;z-index:6}
+#card{background:#fbf1d9;color:#3a2218;border:3px double #b8862e;box-shadow:0 0 30px rgba(232,184,74,.6);border-radius:16px;padding:22px 24px;max-width:460px;max-height:80vh;overflow:auto;text-align:center;line-height:1.6;font-size:18px;user-select:text}
+#card h2{margin:0 0 10px;color:#7d1226;font-style:italic}
+#card button{margin-top:14px;font:inherit;background:#7d1226;color:#fff3dc;border:0;border-radius:20px;padding:9px 24px;cursor:pointer}
+#intro{position:fixed;inset:0;background:radial-gradient(circle at 50% 40%,#5a2a1a,#1a0a10);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9}
+#intro h1{font-size:clamp(26px,6.5vw,46px);margin:0 0 12px;color:var(--ac2);font-style:italic;text-shadow:0 0 18px var(--ac)}
+#intro p{max-width:430px;opacity:.92;line-height:1.5}
+#go{font:inherit;font-size:20px;color:var(--fg);background:transparent;border:2px solid var(--ac);border-radius:30px;padding:13px 32px;margin-top:14px;box-shadow:0 0 18px rgba(232,184,74,.6),inset 0 0 14px rgba(232,184,74,.25);cursor:pointer}
+</style></head><body>
+<div id="intro"><h1>👑 Christmas in the Hall of Mirrors 👑</h1>
+<p>Walk through a golden palace gallery decked for Christmas. <b>Joystick</b> to walk, <b>drag</b> to look, <b>tap</b> anything: the star, the gifts, the chandeliers, the poem. Sound on. 🎶</p>
+<button id="go">Enter the palace</button></div>
+<div id="hud"><b>Hall of Mirrors</b><div id="btns"><button class="rb" id="mus" aria-label="Music">🎵</button><button class="rb" id="mood" aria-label="Change the light">🎨</button><button class="rb" id="tour" aria-label="Guided tour">🎬</button></div></div>
+<div id="toast"></div><div id="joy"><div id="knob"></div></div>
+<div id="tip">Tap the floor to walk · tap the ⭐, gifts, tree, chandeliers…</div>
+<div id="modal"><div id="card"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=THREE,sc=new R.Scene();sc.background=new R.Color(0x2a2218);sc.fog=new R.Fog(0x2a2218,18,44);
+const cam=new R.PerspectiveCamera(66,1,.1,80);cam.position.set(0,1.65,6.6);cam.rotation.order='YXZ';
+const ren=new R.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);const dom=ren.domElement;
+function fit(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<.8?84:66;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}fit();addEventListener('resize',fit);
+const M=(c,o)=>new R.MeshStandardMaterial(Object.assign({color:c,roughness:.7},o||{}));
+function add(g,m,x,y,z,p){const o=new R.Mesh(g,m);o.position.set(x,y,z);(p||sc).add(o);return o}
+const box=(w,h,d,m,x,y,z,p)=>add(new R.BoxGeometry(w,h,d),m,x,y,z,p);
+const ball=(r,m,x,y,z,p)=>add(new R.SphereGeometry(r,14,10),m,x,y,z,p);
+const cone=(r,h,m,x,y,z,p)=>add(new R.ConeGeometry(r,h,14),m,x,y,z,p);
+const cyl=(r,h,m,x,y,z,p)=>add(new R.CylinderGeometry(r,r,h,16),m,x,y,z,p);
+const noPick=o=>{o.raycast=()=>{};return o};
+function T(w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);return new R.CanvasTexture(c)}
+function wrap(g,t,x,y,mw,lh){let l='',yy=y;for(const w of t.split(' ')){const n=l+w+' ';if(g.measureText(n).width>mw&&l){g.fillText(l.trim(),x,yy);l=w+' ';yy+=lh}else l=n}g.fillText(l.trim(),x,yy)}
+function panel(tex,w,h,x,y,z,ry,msg,fn,tr){const m=add(new R.PlaneGeometry(w,h),new R.MeshBasicMaterial({map:tex,transparent:!!tr}),x,y,z);m.rotation.y=ry;m.userData.msg=msg;m.userData.fn=fn;return m}
+function arch(w,h){const s=new R.Shape(),r=w/2;s.moveTo(-r,0);s.lineTo(-r,h-r);s.absarc(0,h-r,r,Math.PI,0,true);s.lineTo(r,0);const g=new R.ShapeGeometry(s,18),u=g.attributes.uv,p=g.attributes.position;for(let i=0;i<u.count;i++)u.setXY(i,p.getX(i)/w+.5,p.getY(i)/h);return g}
+// materials
+const gold=M(0xd9a93a,{metalness:.85,roughness:.3}),mirrorM=M(0xffffff,{metalness:1,roughness:.06}),marble=M(0x7a3a34,{roughness:.35,metalness:.15}),white=M(0xf3efe6,{roughness:.4}),cream=M(0xe9ddc2,{roughness:.9}),
+red=M(0x8a1020,{roughness:.9}),crystalM=M(0xffffff,{transparent:true,opacity:.8,roughness:.05,metalness:.3,emissive:0xcfe0ff,emissiveIntensity:.4}),
+floorM=M(0xffffff,{roughness:.35,metalness:.2,envMapIntensity:.35}),winM=new R.MeshBasicMaterial({}),flameM=new R.MeshBasicMaterial({color:0xffc860}),haloM=new R.MeshBasicMaterial({color:0xffb040,transparent:true,opacity:.28,depthWrite:false,blending:R.AdditiveBlending});
+const suns=[];const envs=[gold,mirrorM,floorM,crystalM],mirrors=[],candles=[],flames=[],crystals=[];
+// floor, walls, ceiling
+floorM.map=T(256,256,(g,w,h)=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){g.fillStyle=['#8a5a32','#7a4c28','#97663a','#6f4524'][(i*3+j*5)%4];const x=i*32,y=j*32;if((i+j)%2)g.fillRect(x+1,y+1,30,14),g.fillRect(x+1,y+17,30,14);else g.fillRect(x+1,y+1,14,30),g.fillRect(x+17,y+1,14,30)}});floorM.map.wrapS=floorM.map.wrapT=R.RepeatWrapping;floorM.map.repeat.set(5,12);
+const floor=add(new R.PlaneGeometry(10,24),floorM,0,0,-4);floor.rotation.x=-Math.PI/2;floor.userData.floor=true;
+const ceilT=T(512,1200,(g,w,h)=>{g.fillStyle='#efe3c8';g.fillRect(0,0,w,h);g.strokeStyle='#d9a93a';g.lineWidth=10;g.strokeRect(14,14,w-28,h-28);for(let i=0;i<3;i++){const y=60+i*380;const q=g.createLinearGradient(0,y,0,y+330);q.addColorStop(0,'#7fb0e6');q.addColorStop(1,'#f4dcc0');g.fillStyle=q;g.fillRect(70,y,w-140,330);g.fillStyle='rgba(255,255,255,.7)';for(let k=0;k<6;k++){g.beginPath();g.ellipse(120+Math.random()*270,y+60+Math.random()*220,60,22,0,0,7);g.fill()}g.strokeStyle='#d9a93a';g.lineWidth=8;g.strokeRect(70,y,w-140,330)}});
+const ceil=add(new R.PlaneGeometry(10,24),new R.MeshBasicMaterial({map:ceilT,color:0xcccccc}),0,7,-4);ceil.rotation.x=Math.PI/2;
+const wall=(w,h,x,y,z,ry)=>{const o=add(new R.PlaneGeometry(w,h),cream,x,y,z);o.rotation.y=ry};wall(24,7,-5,3.5,-4,Math.PI/2);wall(24,7,5,3.5,-4,-Math.PI/2);wall(10,7,0,3.5,-16,0);wall(10,7,0,3.5,8,Math.PI);
+[-1,1].forEach(s=>{box(.35,.3,24,gold,s*4.85,6.7,-4);box(.2,.12,24,gold,s*4.9,.1,-4)});[[0,-15.9],[0,7.9]].forEach(([x,z])=>box(10,.3,.35,gold,0,6.7,z));
+const hemi=new R.HemisphereLight(0xfff0d4,0x6a4a30,1),HL=[-11,-3,5].map(z=>{const l=new R.PointLight(0xffe0b0,.5,18);l.position.set(0,5.5,z);sc.add(l);return l});
+// pilasters
+for(let i=0;i<8;i++){const z=-15.6+i*3.2;[-1,1].forEach(s=>{const x=s*4.8;box(.3,5,.55,marble,x,2.95,z);box(.42,.5,.7,gold,x,.25,z);box(.42,.45,.7,gold,x,5.65,z);box(.34,.15,.62,gold,x,5.35,z)})}
+// windows (left) and mirrors (right)
+const winT=T(256,512,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#fff4d0');q.addColorStop(1,'#dff0ff');g.fillStyle=q;g.fillRect(0,0,w,h);g.fillStyle='#fff';for(let i=0;i<40;i++){g.beginPath();g.arc(Math.random()*w,Math.random()*h,2+Math.random()*2,0,7);g.fill()}g.strokeStyle='#c9a24a';g.lineWidth=6;for(let x=0;x<=w;x+=w/3){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}for(let y=h*.2;y<h;y+=h*.18){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}});winM.map=winT;
+for(let i=0;i<7;i++){const z=-14+i*3.2;let a=add(arch(2.6,5),gold,-4.97,.5,z);a.rotation.y=Math.PI/2;a=add(arch(2.3,4.7),winM,-4.95,.6,z);a.rotation.y=Math.PI/2;
+a=add(arch(2.6,5),gold,4.97,.5,z);a.rotation.y=-Math.PI/2;a=add(arch(2.3,4.7),mirrorM,4.95,.6,z);a.rotation.y=-Math.PI/2;a.userData.msg="🪞 Mirror, mirror… who is the kindest of them all?";a.userData.fn=()=>burst(3.8,2.5,z,50);mirrors.push(a);
+const sp=add(new R.PlaneGeometry(1.5,6),new R.MeshBasicMaterial({color:0xffe6a8,transparent:true,opacity:.22,depthWrite:false,blending:R.AdditiveBlending}),0,.03,z+.6);sp.rotation.set(-Math.PI/2,0,1.05);sp.raycast=()=>{};suns.push(sp)}
+// far end: curtains, window, sign
+let fw=add(arch(2.6,4.8),gold,0,.4,-15.95);fw=add(arch(2.3,4.5),winM,0,.5,-15.93);
+[-1,1].forEach(s=>{for(let k=0;k<4;k++)cyl(.2,5.2,M(0x8a1020+k*0x100000,{roughness:.85}),s*(1.7+k*.28),2.9,-15.7);cyl(.06,.4,gold,s*2.4,.3,-15.5)});box(5.4,.6,.5,red,0,5.55,-15.65);box(5.5,.12,.55,gold,0,5.22,-15.65);
+panel(T(1024,230,(g,w,h)=>{g.fillStyle='#7d1226';g.fillRect(0,0,w,h);g.strokeStyle='#e8b84a';g.lineWidth=12;g.strokeRect(10,10,w-20,h-20);g.textAlign='center';g.font='italic bold 86px "Segoe Script","Brush Script MT",cursive';g.shadowColor='#ffcf5a';g.shadowBlur=24;g.fillStyle='#ffe9a8';g.fillText('Merry Christmas, Princess',w/2,142)}),6,1.35,0,6.1,-15.85,0,"👑 Merry Christmas, Princess!",()=>burst(0,5.8,-15,120));
+// welcome poster near the start
+const ps=new R.Group();ps.position.set(-2.4,0,3);ps.rotation.y=.64;sc.add(ps);[-.7,.7].forEach(x=>{const l=box(.06,1.7,.06,gold,x,.85,-.15,ps);l.rotation.x=.1});box(1.95,1.45,.07,gold,0,1.65,0,ps);box(1.7,.1,.3,gold,0,.62,.08,ps);
+const post=panel(T(700,500,(g,w,h)=>{const q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'#8e1428');q.addColorStop(1,'#5e0c1a');g.fillStyle=q;g.fillRect(0,0,w,h);g.strokeStyle='#e8b84a';g.lineWidth=12;g.strokeRect(14,14,w-28,h-28);g.lineWidth=3;g.strokeRect(34,34,w-68,h-68);g.textAlign='center';g.font='70px serif';g.fillText('👑',w/2,120);g.fillStyle='#ffe9a8';g.shadowColor='#ffcf5a';g.shadowBlur=18;g.font='italic bold 72px "Segoe Script","Brush Script MT",Georgia,serif';g.fillText('Merry Christmas,',w/2,230);g.font='italic bold 118px "Segoe Script","Brush Script MT",Georgia,serif';g.fillText('Princess',w/2,372);g.shadowBlur=0;g.font='40px serif';g.fillText('✨ ❄️ 🎄 ❄️ ✨',w/2,450)}),1.75,1.25,-2.375,1.65,3.03,.64,"👑 Merry Christmas, Princess!",()=>{burst(-2.4,2,3,100);modal("👑 Merry Christmas, Princess ✨","Welcome to your palace of lights.<br>Walk to the golden star in the middle of the hall.")});
+// marble statues
+function statue(x,z,msg){const g=new R.Group();g.position.set(x,0,z);sc.add(g);box(.6,.9,.6,white,0,.45,0,g);cone(.25,1.1,white,0,1.45,0,g);ball(.13,white,0,2.1,0,g);g.userData.msg=msg;g.userData.fn=()=>burst(x,2,z,30)}
+statue(3.2,-14.2,"🗿 A marble guardian of the hall.");statue(3.2,6.3,"🗿 She watches over the gallery.");
+// gilded candelabra statues
+const flameGroups=[];
+for(let i=0;i<8;i++)[-1,1].forEach(s=>{const x=s*4.3,z=-15.6+i*3.2+(s>0?0:0),g=new R.Group();g.position.set(x,0,z);sc.add(g);box(.5,.8,.5,gold,0,.4,0,g);cone(.22,.9,gold,0,1.25,0,g);ball(.11,gold,0,1.82,0,g);cyl(.02,.8,gold,0,2.2,0,g);box(.03,.03,.7,gold,0,2.6,0,g);
+for(let k=-1;k<=1;k++){candles.push([x,2.72,z+k*.3,1,1]);flames.push([x,2.9,z+k*.3,1,1.5])}
+g.userData.msg="🕯️ A golden candle-bearer lights your way.";g.userData.fn=()=>{flare=1;burst(x,2.9,z,35)}});
+// chandeliers
+function chand(z,s){const y0=5;cyl(.03,2.2,gold,0,y0+1.7,z);ball(.2*s,gold,0,y0,z);cyl(.035,1.6,gold,0,y0+.2,z);
+[[1.25*s,y0-.2,14],[.85*s,y0+.35,10],[.5*s,y0+.8,8]].forEach(([r,y,n],t)=>{const tor=add(new R.TorusGeometry(r,.035,6,40),gold,0,y,z);tor.rotation.x=Math.PI/2;tor.raycast=()=>{};
+for(let j=0;j<n;j++){const a=j/n*6.283,x=Math.cos(a)*r,zz=z+Math.sin(a)*r;for(let k=0;k<3-(t>0?1:0);k++)crystals.push([x,y-.12-k*.17,zz,1,2.2-k*.3]);if(t==0){candles.push([x,y+.1,zz,1,1]);flames.push([x,y+.28,zz,1,1.5])}}});
+for(let k=0;k<5;k++)crystals.push([0,y0-.5-k*.2,z,1.4,2.4-k*.2]);
+const h=ball(1.5*s,gold,0,y0,z);h.visible=false;h.userData.msg="✨ A thousand crystals, sparkling for you.";h.userData.fn=()=>{flare=1;burst(0,y0,z,70)}}
+[-12,-8,-4,0,4].forEach(z=>chand(z,1.05));
+function inst(geo,mat,list){const im=new R.InstancedMesh(geo,mat,list.length),d=new R.Object3D();list.forEach((p,i)=>{d.position.set(p[0],p[1],p[2]);d.scale.set(p[3],p[4],p[3]);d.updateMatrix();im.setMatrixAt(i,d.matrix)});im.raycast=()=>{};im.frustumCulled=false;sc.add(im)}
+inst(new R.OctahedronGeometry(.07),crystalM,crystals);inst(new R.CylinderGeometry(.03,.03,.2,8),M(0xf6f0e0),candles);inst(new R.SphereGeometry(.04,8,6),flameM,flames);inst(new R.SphereGeometry(.14,8,6),haloM,flames);
+// nativity on gilded table
+const pod=new R.Group();pod.position.set(0,0,-6);sc.add(pod);cyl(.2,.8,gold,0,.4,0,pod);cyl(1.2,.1,gold,0,.85,0,pod);cyl(1.1,.05,white,0,.92,0,pod);cyl(.7,.08,gold,0,.05,0,pod);
+const nat=new R.Group();nat.position.set(0,.95,0);nat.scale.setScalar(.72);nat.userData.msg="✨ The nativity: a quiet night and a little light for everyone.";pod.add(nat);
+[[-1.1,-.75],[1.1,-.75],[-1.1,.75],[1.1,.75]].forEach(([x,z])=>box(.1,1.5,.1,M(0x7a4a2a),x,.75,z,nat));[-1,1].forEach(s=>{const r=box(1.5,.07,1.9,M(0x8a5a3a),s*.62,1.7,0,nat);r.rotation.z=-s*.5});box(2.1,.1,1.4,M(0xe3c46a),0,.07,.1,nat);
+ball(.17,M(0xf5d6b3),-.6,.55,0,nat);cone(.25,.6,M(0x2a5db0),-.6,.3,0,nat);ball(.17,M(0xf5d6b3),.7,.58,-.1,nat);cone(.27,.7,M(0x7a4a22),.7,.3,-.1,nat);
+box(.5,.18,.3,M(0x8a5a2a),0,.22,.35,nat);ball(.11,M(0xffe9c4,{emissive:0xffcc66,emissiveIntensity:.9}),0,.38,.35,nat);ball(.15,white,-.95,.2,.5,nat);ball(.09,M(0x333333),-.95,.25,.62,nat);
+const sh=new R.Shape();for(let i=0;i<10;i++){const a=i*Math.PI/5+Math.PI/2,r=i%2?.18:.4;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
+const star=add(new R.ExtrudeGeometry(sh,{depth:.1,bevelEnabled:false}),M(0xffd36b,{emissive:0xffc233,emissiveIntensity:1.3}),0,2.75,0,nat);star.userData.msg="⭐ Make a wish!";star.userData.fn=()=>{pulse=1;burst(0,2.8,-6,170)};
+const nl=new R.PointLight(0xffc870,1.2,10);nl.position.set(0,2.4,-6);sc.add(nl);
+const spk=[];for(let i=0;i<70;i++)spk.push((Math.random()-.5)*3.4,.9+Math.random()*2.6,-6+(Math.random()-.5)*3.4);const sg=new R.BufferGeometry();sg.setAttribute('position',new R.Float32BufferAttribute(spk,3));const sparks=noPick(new R.Points(sg,new R.PointsMaterial({color:0xfff0b0,size:.09})));sc.add(sparks);
+// poem on easel (left)
+const poem=["Chloé, little star of winter’s night,","you carry the whole sky in your light.","Where children laugh, your kindness grows,","like candle-flames in quiet snow.","","A year of songs, of hands held tight,","you made each small heart feel so bright.","So rest, dear Chloé, by the tree’s warm glow:","you are loved more than you know."];
+const ez=new R.Group();ez.position.set(-3.7,0,-2.8);sc.add(ez);box(.06,2.6,.06,gold,0,1.3,-.9,ez).rotation.x=.12;box(.06,2.6,.06,gold,0,1.3,.9,ez).rotation.x=-.12;box(.1,2.5,2.7,gold,-.06,1.9,0,ez);
+panel(T(768,640,(g,w,h)=>{g.fillStyle='#fbf1d9';g.fillRect(0,0,w,h);g.fillStyle='#7d1226';g.textAlign='center';g.font='bold italic 54px Georgia';g.fillText('A Poem for Chloé',w/2,88);g.fillStyle='#3a2a1a';g.font='italic 30px Georgia';poem.forEach((l,i)=>g.fillText(l,w/2,155+i*46));g.font='40px serif';g.fillText('🌸 ❄️ 🌸',w/2,h-38)}),2.5,2.08,-3.62,1.9,-2.8,Math.PI/2,"📜 Tap to read the poem",()=>modal("A Poem for Chloé 🌸",poem.join("<br>")));
+// flowers
+function vase(x,z,k,y){const g=new R.Group();g.position.set(x,y||0,z);g.scale.setScalar(k);g.userData.msg="🌸 Fresh flowers for Chloé.";g.userData.fn=()=>burst(x,(y||0)+1.1,z,40);sc.add(g);cyl(.18,.5,M(0xcfe8ff,{transparent:true,opacity:.7}),0,.25,0,g);
+for(let i=0;i<9;i++){const a=i*.7,h=.7+Math.random()*.5,c=[0xff6fa3,0xffd23b,0xff4d4d,0xffffff,0xb57cff][i%5],st=cyl(.015,h,M(0x2f8f3a),Math.cos(a)*.1,.5+h/2,Math.sin(a)*.1,g);st.rotation.z=Math.cos(a)*.25;st.rotation.x=Math.sin(a)*.25;ball(.1,M(c,{emissive:c,emissiveIntensity:.25}),Math.cos(a)*(.1+h*.24),.5+h,Math.sin(a)*(.1+h*.24),g)}}
+[-14,-10.8,-7.6,-.4,2.8,5.6].forEach((z,i)=>{cyl(.3,.8,white,-4.2,.4,z);vase(-4.2,z,1.1,.8)});
+// right wall: message + drawings + toys
+panel(T(780,600,(g,w,h)=>{g.fillStyle='#fbf1d9';g.fillRect(0,0,w,h);g.strokeStyle='#b8862e';g.lineWidth=10;g.strokeRect(12,12,w-24,h-24);g.fillStyle='#7d1226';g.textAlign='center';g.font='bold 54px serif';g.fillText('💛 From the kids 💛',w/2,100);g.fillStyle='#3a2218';g.font='bold italic 52px Georgia';wrap(g,"The elementary school kids love you so much; thank you for spending a year with them",w/2,200,640,70)}),2.8,2.15,4.88,3.1,-4.4,-Math.PI/2,"💛 Tap to read the kids’ message",()=>modal("💛 From the kids","The elementary school kids love you so much; thank you for spending a year with them."));
+box(.06,2.4,3.05,gold,4.93,3.1,-4.4);
+function draw(i){return T(256,200,(g,w,h)=>{g.fillStyle=['#fff7c2','#e1f5ff','#ffe3ee','#e5ffe0'][i%4];g.fillRect(0,0,w,h);g.lineWidth=6;g.lineCap='round';const cr=['#e53935','#1e88e5','#43a047','#fb8c00','#8e24aa'];g.strokeStyle='#fbc02d';g.beginPath();g.arc(50,45,20,0,7);g.stroke();g.strokeStyle=cr[i%5];g.strokeRect(90,100,80,60);g.beginPath();g.moveTo(80,100);g.lineTo(130,60);g.lineTo(180,100);g.stroke();g.strokeStyle=cr[(i+2)%5];g.beginPath();g.arc(205,70,12,0,7);g.moveTo(205,82);g.lineTo(205,130);g.moveTo(180,100);g.lineTo(230,100);g.moveTo(205,130);g.lineTo(190,165);g.moveTo(205,130);g.lineTo(222,165);g.stroke();g.fillStyle='#e91e63';g.font='36px serif';g.fillText(['♥','★','☺','❄'][i%4],25,150);g.strokeStyle='#43a047';g.beginPath();g.moveTo(0,180);g.lineTo(w,180);g.stroke()})}
+const dm=["🖍️ “My teacher is a princess!”","🏠 Our school!","☀️ A sunny day with friends","🎨 “Thank you!”","❄️ Snowman!","💖 A heart for you"];
+for(let i=0;i<6;i++){const z=-1.2+Math.floor(i/2)*3.2+(i%2?.7:-.7);panel(draw(i),1.05,.84,4.9,2.6,z,-Math.PI/2,dm[i]);box(.05,.96,1.17,gold,4.93,2.6,z)}
+[[0xe53935,3.9,.6,0],[0x1e88e5,3.5,.9,.4],[0xfdd835,3.8,.8,.9]].forEach(([c,x,z,y],i)=>{const b=box(.45,.45,.45,M(c,{emissive:c,emissiveIntensity:.15}),x,.23+(i==2?.45:0),z);b.rotation.y=y;b.userData.msg="🧱 Toy blocks!";b.userData.fn=()=>burst(x,.8,z,30)});
+const bl=ball(.35,M(0xff5252,{emissive:0xff2222,emissiveIntensity:.2}),3,.35,2,null);bl.userData.msg="⚽ Boing!";let bounce=0;bl.userData.fn=()=>bounce=1;
+const bear=new R.Group();bear.position.set(3.7,0,3.6);bear.userData.msg="🧸 A teddy who misses you already.";bear.userData.fn=()=>bear.userData.hop=1;sc.add(bear);const bm=M(0xc08a55);ball(.35,bm,0,.45,0,bear);ball(.25,bm,0,.95,0,bear);ball(.09,bm,-.2,1.15,0,bear);ball(.09,bm,.2,1.15,0,bear);ball(.04,M(0x222),-.08,.98,.22,bear);ball(.04,M(0x222),.08,.98,.22,bear);bear.rotation.y=-1.2;
+const tr=new R.Group();tr.position.set(3.2,0,6);tr.rotation.y=Math.PI/2;tr.userData.msg="🚂 Choo choo!";tr.userData.fn=()=>tr.userData.go=1;sc.add(tr);box(.9,.3,.4,M(0x1565c0),0,.25,0,tr);box(.4,.4,.4,M(0xe53935),.45,.45,0,tr);cyl(.1,.3,M(0x222),.5,.8,0,tr);[-.3,.3].forEach(x=>cyl(.12,.1,M(0x333),x,.12,.2,tr).rotation.x=1.57);
+// tree + gifts + wreaths
+const tree=new R.Group();tree.position.set(-3.1,0,-13);sc.add(tree);cyl(.25,.6,M(0x5a3a22),0,.3,0,tree);const gr=M(0x1f6b34);[[1.6,1.7,.6],[1.3,1.6,1.7],[1,1.5,2.7],[.7,1.3,3.6]].forEach(([r,h,y])=>cone(r,h,gr,0,y,0,tree));
+add(new R.OctahedronGeometry(.25),M(0xffd36b,{emissive:0xffc233,emissiveIntensity:1.3}),0,4.6,0,tree).rotation.z=.3;const tb=[];let tmode=0;
+for(let i=0;i<40;i++){const y=.8+Math.random()*3.1,r=(1.7-y*.36)*.95,a=Math.random()*6.28,c=[0xff3b3b,0xffd23b,0x4aa8ff,0xff7ad9,0xffffff][i%5];tb.push(ball(.08,M(c,{emissive:c,emissiveIntensity:1}),Math.cos(a)*r,y,Math.sin(a)*r,tree))}
+tree.children.forEach(c=>{c.userData.msg="🎄 Tap again to change the light show.";c.userData.fn=()=>tmode=(tmode+1)%3});
+const tl=new R.PointLight(0x66ff99,.6,8);tl.position.set(-3.1,2.5,-12);sc.add(tl);
+const gifts=[],gm=["A sparkle of joy, just for you 💖","You’re someone’s favourite teacher ✨","Wrapped in love, from all the kids 🎁","Happy holidays, Princess 👑"];
+[[-1.6,-12,0xff4d6d,0xffd36b],[-1.1,-13.1,0x4dabff,0xffffff],[-2,-10.9,0xb36bff,0x35e6ff]].forEach(([x,z,c,r],i)=>{const g=new R.Group();g.position.set(x,0,z);g.rotation.y=i;sc.add(g);const cm=M(c,{emissive:c,emissiveIntensity:.2}),rm=M(r);box(.6,.55,.6,cm,0,.28,0,g);box(.08,.56,.62,rm,0,.28,0,g);box(.62,.56,.08,rm,0,.28,0,g);const lid=box(.68,.14,.68,cm,0,.62,0,g);g.userData.lid=lid;g.userData.msg="🎁 Tap to open!";g.userData.fn=()=>{if(g.userData.open)return;g.userData.open=1;burst(x,.9,z,130);toast(gm[i%4])};gifts.push(g)});
+const wg=new R.TorusGeometry(.32,.07,8,24),wr=M(0x1f7a3a),rd=M(0xd8212f),bg=new R.SphereGeometry(.06,8,6);
+for(let i=1;i<8;i+=2)[-1,1].forEach(s=>{const z=-15.6+i*3.2,x=s*4.6,w=add(wg,wr,x,4.4,z);w.rotation.y=Math.PI/2;w.raycast=()=>{};for(let k=0;k<4;k++)add(bg,rd,x-s*.02,4.4+Math.sin(k*1.6)*.32,z+Math.cos(k*1.6)*.32).raycast=()=>{};const b=box(.1,.18,.28,rd,x-s*.06,4.05,z);b.userData.msg="🎀 A holly wreath.";b.raycast=()=>{}});
+// particles
+const CN=600,cp=new Float32Array(CN*3).fill(-99),cc=new Float32Array(CN*3),cvv=new Float32Array(CN*3),cl=new Float32Array(CN);let ci=0;
+const cg=new R.BufferGeometry();cg.setAttribute('position',new R.BufferAttribute(cp,3));cg.setAttribute('color',new R.BufferAttribute(cc,3));
+const conf=noPick(new R.Points(cg,new R.PointsMaterial({size:.15,vertexColors:true,transparent:true,depthWrite:false})));conf.frustumCulled=false;sc.add(conf);
+function burst(x,y,z,n){const cols=[0xffd36b,0xffffff,0xff5c7a,0x7ad7ff,0xb36bff,0xffe9a8].map(h=>new R.Color(h));for(let i=0;i<n;i++){ci=(ci+1)%CN;cp.set([x,y,z],ci*3);const a=Math.random()*6.28,e=Math.random()*3.1,s=1.5+Math.random()*3;cvv.set([Math.sin(e)*Math.cos(a)*s,Math.cos(e)*s+2,Math.sin(e)*Math.sin(a)*s],ci*3);const c=cols[i%6];cc.set([c.r,c.g,c.b],ci*3);cl[ci]=1.4+Math.random()*.6}vibe(25)}
+const N=220,da=new Float32Array(N*3);for(let i=0;i<N;i++){da[i*3]=(Math.random()-.5)*9;da[i*3+1]=Math.random()*6;da[i*3+2]=-14+Math.random()*20}
+const dg=new R.BufferGeometry();dg.setAttribute('position',new R.BufferAttribute(da,3));sc.add(noPick(new R.Points(dg,new R.PointsMaterial({color:0xffe9a8,size:.045,transparent:true,opacity:.6,depthWrite:false,blending:R.AdditiveBlending}))));
+// light moods
+const TH=[{n:"Golden Morning",hc:0xfff0d4,hi:1,wc:0xffffff,wi:1,sun:.25,bg:0x2a2218,li:.5},{n:"Candlelit Evening",hc:0xffa860,hi:.5,wc:0xff9a55,wi:.4,sun:.03,bg:0x140a06,li:1.2},{n:"Royal Blue Night",hc:0x7e90ff,hi:.6,wc:0x5a6dff,wi:.5,sun:.1,bg:0x080c26,li:.9},{n:"Rose Dawn",hc:0xffc4d4,hi:.85,wc:0xffd0e0,wi:.9,sun:.18,bg:0x2a1420,li:.6}];let ti=0,cube,rt,mood=0;
+function applyTheme(){const t=TH[ti];hemi.color.setHex(t.hc);hemi.intensity=t.hi;winM.color.setHex(t.wc).multiplyScalar(t.wi);suns.forEach(s=>s.material.opacity=t.sun);HL.forEach(l=>l.intensity=t.li);sc.background.setHex(t.bg);sc.fog.color.setHex(t.bg);ceil.material.color.setHex(t.hc).multiplyScalar(.85)}
+sc.add(hemi);applyTheme();
+function capture(){if(!cube){rt=new R.WebGLCubeRenderTarget(256);cube=new R.CubeCamera(.1,80,rt);cube.position.set(0,2.4,-4)}mirrors.forEach(m=>m.visible=false);cube.update(ren,sc);mirrors.forEach(m=>m.visible=true);envs.forEach(m=>{m.envMap=rt.texture;m.needsUpdate=true})}
+// ui
+const $=id=>document.getElementById(id),tt=$('toast');let tto;
+function toast(m){tt.textContent=m;tt.style.opacity=1;clearTimeout(tto);tto=setTimeout(()=>tt.style.opacity=0,3200)}
+function vibe(n){try{navigator.vibrate&&navigator.vibrate(n)}catch(e){}}
+function modal(t,h){$('card').innerHTML='<h2>'+t+'</h2><div>'+h+'</div><button id="cl">Close</button>';$('modal').style.display='flex';$('cl').onclick=()=>$('modal').style.display='none'}
+$('modal').onclick=e=>{if(e.target.id==='modal')e.target.style.display='none'};
+$('mood').onclick=()=>{ti=(ti+1)%TH.length;applyTheme();capture();toast("🎨 "+TH[ti].n);burst(cam.position.x,2.5,cam.position.z-3,60)};
+// controls
+let yaw=.4,pitch=0,keys={},lp=null,lst=[0,0,0,0],jp=null,jx=0,jy=0,tgt=null,tI=-1,tT=0,fr=null,pulse=0,flare=0;
+const stopAuto=()=>{tgt=null;if(tI>=0){tI=-1;$('tour').textContent='🎬'}};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;stopAuto()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+const joy=$('joy'),knob=$('knob');
+function jm(e){const b=joy.getBoundingClientRect(),dx=e.clientX-(b.left+b.width/2),dy=e.clientY-(b.top+b.height/2),m=Math.min(1,Math.hypot(dx,dy)/(b.width/2-14)),a=Math.atan2(dy,dx);jx=Math.cos(a)*m;jy=Math.sin(a)*m;knob.style.transform='translate('+jx*34+'px,'+jy*34+'px)'}
+joy.onpointerdown=e=>{jp=e.pointerId;joy.setPointerCapture(jp);jm(e);stopAuto()};joy.onpointermove=e=>{if(e.pointerId===jp)jm(e)};joy.onpointerup=joy.onpointercancel=()=>{jp=null;jx=jy=0;knob.style.transform=''};
+dom.onpointerdown=e=>{if(lp!==null)return;lp=e.pointerId;lst=[e.clientX,e.clientY,0,performance.now()];dom.setPointerCapture(lp)};
+dom.onpointermove=e=>{if(e.pointerId!==lp)return;const dx=e.clientX-lst[0],dy=e.clientY-lst[1];lst[2]+=Math.abs(dx)+Math.abs(dy);if(lst[2]>8)stopAuto();yaw-=dx*.005;pitch=Math.max(-1.1,Math.min(1.1,pitch-dy*.005));lst[0]=e.clientX;lst[1]=e.clientY};
+const ray=new R.Raycaster();
+dom.onpointerup=e=>{if(e.pointerId!==lp)return;lp=null;if(lst[2]>10||performance.now()-lst[3]>500)return;
+ray.setFromCamera(new R.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),cam);
+for(const h of ray.intersectObjects(sc.children,true)){let o=h.object;while(o&&!o.userData.msg&&!o.userData.fn)o=o.parent;if(o){if(o.userData.msg)toast(o.userData.msg);o.userData.fn&&o.userData.fn();vibe(15);chime();return}if(h.object.userData.floor){tgt=h.point;return}return}};
+const tour=[[0,5.4,.5,"Merry Christmas, Princess 👑 Welcome to the Hall of Mirrors ✨"],[0,-1.5,0,"A nativity under a golden star ⭐"],[-.8,-2.8,Math.PI/2,"A poem for Chloé 📜"],[1,-4.4,-Math.PI/2,"The children’s message 💛"],[1.4,2,-Math.PI/2,"Drawings and toys 🧸"],[-1.2,-9.5,.5,"The tree and the gifts 🎁"],[0,5.5,0,"Merry Christmas, Princess 💖"]];
+$('tour').onclick=()=>{if(tI>=0){stopAuto();return}tgt=null;tI=0;tT=0;fr={x:cam.position.x,z:cam.position.z,y:yaw,p:pitch};toast(tour[0][3]);$('tour').textContent='⏹'};
+// music: harpsichord-style Silent Night
+let ac,on=false,master,an,tm,idx=0,lv=0,bins;
+const mel=[[67,3],[69,1],[67,2],[64,6],[67,3],[69,1],[67,2],[64,6],[74,4],[74,2],[71,6],[72,4],[72,2],[67,6],[69,4],[69,2],[72,3],[71,1],[69,2],[67,3],[69,1],[67,2],[64,6],[69,4],[69,2],[72,3],[71,1],[69,2],[67,3],[69,1],[67,2],[64,6],[74,4],[74,2],[77,3],[74,1],[71,2],[72,6],[76,6],[72,3],[67,1],[64,2],[67,3],[65,1],[62,2],[60,12]];
+function note(m,d,t,v){const f=440*Math.pow(2,(m-69)/12),fl=ac.createBiquadFilter();fl.type='lowpass';fl.frequency.value=2600;fl.connect(master);['triangle','sawtooth'].forEach((ty,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((k?.07:.35)*(v||1),t+.008);g.gain.exponentialRampToValueAtTime(.0008,t+d+.7);o.connect(g);g.connect(fl);o.start(t);o.stop(t+d+.8)})}
+function chime(){if(!ac||!on)return;[84,88,91].forEach((m,i)=>note(m,.15,ac.currentTime+i*.09,.7))}
+function seq(){if(!on)return;const[m,b]=mel[idx%mel.length],u=.36,t=ac.currentTime+.02;note(m,b*u,t);if(idx%2==0){note(m-12,b*u*1.5,t,.8);note(m-19,b*u*1.5,t,.5)}idx++;tm=setTimeout(seq,b*u*1000)}
+function startMusic(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.4;an=ac.createAnalyser();an.fftSize=64;bins=new Uint8Array(an.frequencyBinCount);const d=ac.createDelay();d.delayTime.value=.34;const fb=ac.createGain();fb.gain.value=.45;d.connect(fb);fb.connect(d);master.connect(d);d.connect(ac.destination);master.connect(ac.destination);master.connect(an)}ac.resume();on=true;seq();$('mus').textContent='🎵'}
+function stopMusic(){on=false;clearTimeout(tm);$('mus').textContent='🔇'}
+function toggleMusic(){on?stopMusic():startMusic()}$('mus').onclick=toggleMusic;
+$('go').onclick=()=>{$('intro').style.display='none';startMusic();toast("Welcome! Try the 🎬 tour or tap the ⭐")};
+// loop
+const cl_=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t),lerp=(a,b,t)=>a+(b-a)*t;
+function push(cx,cz,r){const p=cam.position,dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz)||.01;if(d<r){p.x=cx+dx/d*r;p.z=cz+dz/d*r}}
+var P,last=0,fc=0;function loop(t){requestAnimationFrame(loop);const s=t/1000,dt=Math.min(s-last,.05);last=s;P=cam.position;if(++fc==3)capture();
+if(tI>=0){tT+=dt/3.2;const w=tour[tI],e=ease(Math.min(tT,1));P.x=lerp(fr.x,w[0],e);P.z=lerp(fr.z,w[1],e);yaw=lerp(fr.y,w[2],e);pitch=lerp(fr.p,0,e);if(tT>1.7){tI++;if(tI>=tour.length){tI=-1;$('tour').textContent='🎬'}else{fr={x:P.x,z:P.z,y:yaw,p:pitch};tT=0;toast(tour[tI][3])}}}
+else{let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-jy,r=(keys.d?1:0)-(keys.a?1:0)+jx;yaw+=((keys.arrowleft?1:0)-(keys.arrowright?1:0))*dt*1.6;const sy=Math.sin(yaw),cy=Math.cos(yaw);let vx=-sy*f+cy*r,vz=-cy*f-sy*r;
+if(tgt&&!f&&!r){const dx=tgt.x-P.x,dz=tgt.z-P.z,d=Math.hypot(dx,dz);if(d>.2){vx=dx/d;vz=dz/d}else tgt=null}
+P.x+=vx*3.2*dt;P.z+=vz*3.2*dt}
+P.x=cl_(P.x,-3.8,3.8);P.z=cl_(P.z,-14.6,7.2);push(0,-6,1.8);push(-3.1,-13,1.5);push(-3.7,-2.8,.9);push(-2.4,3,.9);cam.rotation.set(pitch,yaw,0);
+let tl_=0;if(on&&an){an.getByteFrequencyData(bins);let a=0;for(let i=0;i<6;i++)a+=bins[i];tl_=Math.min(1,a/6/160)}else tl_=.25+.1*Math.sin(s*2);lv+=(tl_-lv)*.25;flare=Math.max(0,flare-dt*1.2);
+flameM.color.setRGB(1,.72+.12*Math.sin(s*9)+.1*Math.sin(s*23),.3+flare*.5);haloM.opacity=.2+flare*.35+lv*.15+.04*Math.sin(s*7);crystalM.emissiveIntensity=.35+lv*.9+flare*1.2+.15*Math.sin(s*3);
+tb.forEach((b,i)=>{if(tmode==1){b.material.color.setHSL((s*.3+i/40)%1,1,.5);b.material.emissive.copy(b.material.color);b.material.emissiveIntensity=1}else{b.material.emissiveIntensity=tmode==2?1.6:.5+.7*Math.abs(Math.sin(s*2.5+i))}});
+star.rotation.y=s*.8;pulse=Math.max(0,pulse-dt);star.scale.setScalar(1+pulse*.6);nl.intensity=1.2+Math.sin(s*3)*.2+pulse*3+lv*.5;tl.intensity=.6+Math.sin(s*2)*.15;sparks.material.size=.08+.04*Math.sin(s*4);
+gifts.forEach(g=>{if(g.userData.open&&g.userData.lid.position.y<1.8){const l=g.userData.lid;l.position.y+=dt*2;l.rotation.z+=dt*5;l.rotation.x+=dt*3}});
+if(bear.userData.hop){bear.userData.hop=Math.max(0,bear.userData.hop-dt*1.2);bear.position.y=Math.abs(Math.sin(bear.userData.hop*10))*.6*bear.userData.hop}
+if(tr.userData.go){tr.position.z-=dt*2.2;if(tr.position.z<1){tr.userData.go=0;tr.position.z=6}}
+if(bounce>0){bounce-=dt*.6;bl.position.y=.35+Math.abs(Math.sin(bounce*14))*1.1*bounce}
+for(let i=0;i<CN;i++)if(cl[i]>0){cl[i]-=dt;cvv[i*3+1]-=5*dt;for(let k=0;k<3;k++)cp[i*3+k]+=cvv[i*3+k]*dt;if(cp[i*3+1]<.05){cp[i*3+1]=.05;cvv[i*3+1]=0}if(cl[i]<=0)cp[i*3+1]=-99}cg.attributes.position.needsUpdate=true;
+const p=dg.attributes.position;for(let i=0;i<N;i++){p.array[i*3+1]-=dt*.12;p.array[i*3]+=Math.sin(s*.5+i)*dt*.08;if(p.array[i*3+1]<0)p.array[i*3+1]=6}p.needsUpdate=true;
+ren.render(sc,cam)}
+requestAnimationFrame(loop);
+</script></body></html>
